@@ -41,6 +41,8 @@ public partial class SLibIndexWindow : Window
         TrackList.SelectionChanged += TrackList_SelectionChanged;
         TrackList.DoubleTapped += TrackList_DoubleTapped;
         PlayButton.Click += PlayButton_Click;
+        AddAlbumButton.Click += AddAlbumToQueueMenuItem_Click;
+        ShowAlbumButton.Click += ShowAlbumMenuItem_Click;
         SmartNextButton.Click += SmartNextButton_Click;
         RadioMixButton.Click += RadioMixButton_Click;
         LikeButton.Click += LikeButton_Click;
@@ -200,10 +202,29 @@ public partial class SLibIndexWindow : Window
         {
             SelectedTrackText.Text = "Select a track to see its artwork.";
             CoverImage.Source = null;
+            AddAlbumButton.IsEnabled = false;
+            AddAlbumButton.Content = "Add Album to Queue";
+            ShowAlbumButton.IsEnabled = false;
             return;
         }
 
         SelectedTrackText.Text = $"{track.Title}\n{track.Artist} — {track.Album}";
+        var album = track.Album?.Trim();
+        if (!string.IsNullOrWhiteSpace(album))
+        {
+            var albumCount = _controller.GetAlbumTracks(album).Count;
+            AddAlbumButton.IsEnabled = albumCount > 0;
+            AddAlbumButton.Content = albumCount > 0
+                ? $"Add Album to Queue ({albumCount})"
+                : "Add Album to Queue";
+            ShowAlbumButton.IsEnabled = true;
+        }
+        else
+        {
+            AddAlbumButton.IsEnabled = false;
+            AddAlbumButton.Content = "Add Album to Queue";
+            ShowAlbumButton.IsEnabled = false;
+        }
         if (string.IsNullOrWhiteSpace(track.ArtHash))
         {
             CoverImage.Source = null;
@@ -343,6 +364,63 @@ public partial class SLibIndexWindow : Window
             PlayButton.IsEnabled = true;
             if (SmartNextButton != null) SmartNextButton.IsEnabled = true;
             if (RadioMixButton != null) RadioMixButton.IsEnabled = true;
+        }
+    }
+
+    public void FilterToAlbum(string album)
+    {
+        if (string.IsNullOrWhiteSpace(album)) return;
+        if (_controller.AllTracks.Count == 0)
+        {
+            _ = LoadAndFilterAlbumAsync(album);
+            return;
+        }
+
+        SearchBox.Text = album;
+        FilterTracks();
+    }
+
+    private async Task LoadAndFilterAlbumAsync(string album)
+    {
+        try
+        {
+            await _controller.LoadLibraryAsync(ServerUrlBox.Text, CancellationToken.None);
+            Dispatcher.UIThread.Post(() =>
+            {
+                SearchBox.Text = album;
+                FilterTracks();
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() => StatusText.Text = $"Could not load library: {ex.Message}");
+        }
+    }
+
+    private void ShowAlbumMenuItem_Click(object? sender, RoutedEventArgs e)
+    {
+        var track = TrackList.SelectedItem as SLibIndexLiteTrack ?? _controller.CurrentPlayingTrack;
+        var album = track?.Album?.Trim();
+        if (!string.IsNullOrWhiteSpace(album))
+        {
+            FilterToAlbum(album);
+        }
+    }
+
+    private async void AddAlbumToQueueMenuItem_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var track = TrackList.SelectedItem as SLibIndexLiteTrack ?? _controller.CurrentPlayingTrack;
+            var album = track?.Album?.Trim();
+            if (!string.IsNullOrWhiteSpace(album))
+            {
+                await _controller.QueueAlbumAsync(album);
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() => StatusText.Text = $"Could not queue album: {ex.Message}");
         }
     }
 

@@ -18,7 +18,7 @@ public class IndexedTrack : IMetadata
     public const string CurrentFileVersionName = "tracksv3.json";
     public const string BrotliSuffix = ".br";
     public Guid GUID {get; set;}
-    
+
     public string Location { get;  init;}
     public string Title {get;  init;}
     public string Artist {get;  init;}
@@ -36,28 +36,14 @@ public class IndexedTrack : IMetadata
     public double? Duration { get;  init;}
     public string? Lyrics { get;  init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    
+
     public IList<LyricPhrase>? SyncedLyrics { get; set; }= null;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 
     public IReadOnlyList<IPicture>? Pictures { get; init; } = null;
     public string? Art {get; set;}
-    public static void SetIdFromMetadata(IndexedTrack track)
-    {
-        var a = track?.Title?.GetHashCode()??-1;
-        var b = track?.Artist?.GetHashCode()??-1;
-        var c = track?.Album?.GetHashCode()??-1;
-        var d = track?.Genre?.GetHashCode()??-1;
-        List<byte> by =
-        [
-            .. BitConverter.GetBytes(a),
-            .. BitConverter.GetBytes(b),
-            .. BitConverter.GetBytes(c),
-            .. BitConverter.GetBytes(d),
-        ];
-        track.GUID = new Guid(by.ToArray());
-    }
+
     public static List<IndexedTrack> LoadFromExpectedLocation(JsonSerializerOptions? options = default)
     {
         return LoadFromFile(ExpectedFileLocation,options);

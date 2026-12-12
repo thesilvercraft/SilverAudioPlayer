@@ -27,6 +27,14 @@ public partial class PlaylistWindow : Window
     {
         InitializeComponent();
         DataContext = dataContext;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+        };
         this.DoAfterInitTasksF();
     }
 
@@ -121,7 +129,10 @@ public partial class PlaylistWindow : Window
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to save playlist {Name}", safeName);
+            ShowPlaylistStatus($"Could not save playlist: {ex.Message}", isError: true);
+            return;
         }
+        ShowPlaylistStatus($"Saved playlist {safeName}.", isError: false);
     }
 
     private void DeleteSelected(object? sender, RoutedEventArgs e)
@@ -144,31 +155,69 @@ public partial class PlaylistWindow : Window
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to delete playlist {Path}", selectionSelectedItem);
+                ShowPlaylistStatus($"Could not delete playlist: {ex.Message}", isError: true);
             }
         }
     }
 
-    private void MainGrid_OnDoubleTapped(object? sender, TappedEventArgs e)
+    private void LoadSelectedClick(object? sender, RoutedEventArgs e) => LoadSelectedPlaylist();
+
+    private void PlaylistListBox_OnDoubleTapped(object? sender, TappedEventArgs e) => LoadSelectedPlaylist();
+
+    private void PlaylistListBox_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            LoadSelectedPlaylist();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            DeleteSelected(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void LoadSelectedPlaylist()
     {
         if (mainWindow == null) return;
-        if (dataContext.Selection.SelectedItems.Count == 1)
+        if (dataContext.Selection.SelectedItems.Count != 1) return;
+        var playlist = dataContext.Selection.SelectedItems[0];
+        if (string.IsNullOrEmpty(playlist) || !File.Exists(playlist)) return;
+
+        try
         {
-            var playlist = dataContext.Selection.SelectedItems[0];
-            if (!string.IsNullOrEmpty(playlist) && File.Exists(playlist))
+            using var playlistStream = new WrappedFileStream(playlist);
+            var pl = mainWindow.Logic.TryReadPlaylist(playlistStream);
+            if (pl == null)
             {
-                using var playlistStream = new WrappedFileStream(playlist);
-                var pl = mainWindow.Logic.TryReadPlaylist(playlistStream);
-                if (pl == null) return;
-                foreach (var song in pl.Tracks)
+                ShowPlaylistStatus("Could not read the selected playlist.", isError: true);
+                return;
+            }
+            foreach (var song in pl.Tracks)
+            {
+                foreach (var source in song.TrackLoadInfos)
                 {
-                    foreach (var source in song.TrackLoadInfos)
-                    {
-                        mainWindow.Logic.AddWithURLBad(source.URL, source.Source == "http", false);
-                        break;
-                    }
+                    mainWindow.Logic.AddWithURLBad(source.URL, source.Source == "http", false);
+                    break;
                 }
             }
+            ShowPlaylistStatus($"Loaded playlist {Path.GetFileName(playlist)}.", isError: false);
         }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to load playlist {Path}", playlist);
+            ShowPlaylistStatus($"Could not load playlist: {ex.Message}", isError: true);
+        }
+    }
+
+    private void ShowPlaylistStatus(string message, bool isError)
+    {
+        PlaylistStatusText.Text = message;
+        PlaylistStatusText.Foreground = isError
+            ? Avalonia.Media.Brush.Parse("#D32F2F")
+            : Avalonia.Media.Brushes.Gray;
+        PlaylistStatusText.IsVisible = true;
     }
 }
 

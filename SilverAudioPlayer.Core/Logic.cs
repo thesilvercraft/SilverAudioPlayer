@@ -137,6 +137,37 @@ public class Logic<T> : ILogic, ILogicImportable where T : PlayerContext
         set => Plugins.MetadataGatherers = value;
     }
 
+    private readonly List<ISongActionProvider> _songActionProviders = [];
+    private readonly Lock _songActionLock = new();
+
+    public void RegisterSongActionProvider(ISongActionProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        lock (_songActionLock)
+        {
+            if (_songActionProviders.Any(p => ReferenceEquals(p, provider) || p.GetType() == provider.GetType()))
+                return;
+            _songActionProviders.Add(provider);
+        }
+    }
+
+    public void UnregisterSongActionProvider(ISongActionProvider provider)
+    {
+        if (provider == null) return;
+        lock (_songActionLock)
+        {
+            _songActionProviders.RemoveAll(p => ReferenceEquals(p, provider) || p.GetType() == provider.GetType());
+        }
+    }
+
+    public IReadOnlyList<ISongActionProvider> GetSongActionProviders()
+    {
+        lock (_songActionLock)
+        {
+            return [.. _songActionProviders];
+        }
+    }
+
     [Import]
     public IWillProvideMemory? MemoryProvider
     {

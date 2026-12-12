@@ -8,15 +8,15 @@
         Title="Choose player"
 		ExtendClientAreaToDecorationsHint="True"
 		Icon="/icon.ico">
-	<Grid RowDefinitions="25,*,25" Margin="5">
-		<TextBlock Grid.Row="0">Choose player:</TextBlock>
-		<ListBox Grid.Row="1" Name="CapBox" ItemsSource="{Binding playProviders}" Background="Transparent">
+	<Grid RowDefinitions="Auto,*,Auto" Margin="6">
+		<TextBlock Grid.Row="0" Margin="0,0,0,6">Choose player:</TextBlock>
+		<ListBox Grid.Row="1" Name="CapBox" ItemsSource="{Binding playProviders}" Background="Transparent" DoubleTapped="CapBox_DoubleTapped">
 			<ListBox.ItemTemplate>
 				<DataTemplate DataType="shared:ICodeInformation">
 					<Grid RowDefinitions="*,*,*" ColumnDefinitions="95,*">
 						<StackPanel Grid.Column="1">
-							<TextBlock Text="{Binding Name}" FontSize="25" Margin="5" />
-							<TextBlock Text="{Binding Description}" FontSize="12" Margin="5" />
+							<TextBlock Text="{Binding Name}" FontSize="22" Margin="5" TextWrapping="Wrap" />
+							<TextBlock Text="{Binding Description}" FontSize="12" Margin="5" TextWrapping="Wrap" />
 							<TextBlock Text="{Binding Version}" FontSize="10" Margin="5" />
 						</StackPanel>
 						<Image Source="{Binding Icon}" Grid.Row="0" Grid.Column="0" />
@@ -24,6 +24,9 @@
 				</DataTemplate>
 			</ListBox.ItemTemplate>
 		</ListBox>
-		<CheckBox Grid.Row="2" IsThreeState="False" IsChecked="{Binding SetAsDefaultForFileType}">Set as default for this file type</CheckBox>
+		<Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+			<CheckBox Grid.Column="0" IsThreeState="False" IsChecked="{Binding SetAsDefaultForFileType}" VerticalAlignment="Center">Set as default for this file type</CheckBox>
+			<Button Grid.Column="1" Name="ConfirmButton" Click="ConfirmButton_Click" MinWidth="96" MinHeight="44">Use</Button>
+		</Grid>
 	</Grid>
 </Window>

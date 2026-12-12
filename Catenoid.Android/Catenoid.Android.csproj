@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<AssemblyName>Catenoid</AssemblyName>
+		<TargetFramework>net10.0-android</TargetFramework>
+		<SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<ApplicationId>org.silvercraft.catenoid</ApplicationId>
+		<ApplicationVersion>1</ApplicationVersion>
+		<ApplicationDisplayVersion>8.7.0</ApplicationDisplayVersion>
+		<AndroidPackageFormat>apk</AndroidPackageFormat>
+		<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+		<AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+		<AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+		<DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Catenoid\**\*.cs"
+		         Exclude="..\Catenoid\obj\**;..\Catenoid\bin\**;..\Catenoid\Program.cs;..\Catenoid\UriSchemeRegistration.cs"
+		         Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+		<AvaloniaXaml Include="..\Catenoid\**\*.axaml"
+		              Exclude="..\Catenoid\obj\**;..\Catenoid\bin\**"
+		              Link="%(RecursiveDir)%(Filename)%(Extension)" />
+		<AvaloniaResource Include="..\Catenoid\icon.ico"
+		                  Link="icon.ico" />
+		<EmbeddedResource Include="..\Catenoid\icon.png;..\Catenoid\icon.svg"
+		                  Link="%(Filename)%(Extension)" />
+		<None Include="..\Catenoid\appsettings.json" CopyToOutputDirectory="PreserveNewest" Link="appsettings.json" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Avalonia" Version="12.1.6" />
+		<PackageReference Include="Avalonia.Android" Version="12.1.6" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+		<PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="SilverCraft.AvaloniaUtils" Version="13.0.0" />
+		<PackageReference Include="Svg.Controls.Skia.Avalonia" Version="12.0.0.13" />
+		<PackageReference Include="System.Composition" Version="10.0.10" />
+		<PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.14" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
+		<PackageReference Include="QRCoder" Version="1.9.0" />
+		<PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
+		<PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
+		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+		<PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Silver.Composition\Silver.Composition.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.MemoryProvider.SilverConfigMemoryProvider\SilverAudioPlayer.Any.MemoryProvider.SilverConfigMemoryProvider.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.MetadataSource.File\SilverAudioPlayer.Any.MetadataSource.File.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.MetadataSource.SLIbIndex\SilverAudioPlayer.Any.MetadataSource.SLIbIndex.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.MusicStatusInterface.LyricsSyncer\SilverAudioPlayer.Any.MusicStatusInterface.LyricsSyncer.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.MusicStatusInterface.ListenBrainz\SilverAudioPlayer.Any.MusicStatusInterface.ListenBrainz.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.PlayListReader.M3U\SilverAudioPlayer.Any.PlayListReader.M3U.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.PlayListReader.SPL\SilverAudioPlayer.Any.PlayListReader.SPL.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.PlayProvider.ManagedMidi\SilverAudioPlayer.Any.PlayProvider.ManagedMidi.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.PlayStreamProvider.JellyFin\SilverAudioPlayer.Any.PlayStreamProvider.JellyFin.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.PlayStreamProvider.SLibIndex\SilverAudioPlayer.Any.PlayStreamProvider.SLibIndex.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Any.Sync\SilverAudioPlayer.Any.Sync.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Core\SilverAudioPlayer.Core.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.DryWetMidi\SilverAudioPlayer.Any.PlayProviderAndMetadataProvider.DryWetMidi.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.MetadataSource.Z440AtlCore\SilverAudioPlayer.Any.MetadataSource.Z440AtlCore.csproj" />
+		<ProjectReference Include="..\SilverAudioPlayer.Shared\SilverAudioPlayer.Shared.csproj" />
+		<ProjectReference Include="..\SilverCraft.Ekonrensis.Avalonia\SilverCraft.Ekonrensis.Avalonia.csproj" />
+		<ProjectReference Include="..\SilverCraft.Shared\SilverCraft.Shared.csproj" />
+	</ItemGroup>
+</Project>

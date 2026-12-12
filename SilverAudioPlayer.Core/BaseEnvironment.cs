@@ -33,6 +33,12 @@ public abstract class BaseEnvironment<T> : IHaveConfigFilesWithKnownLocations, I
 
     public void ProcessFiles(IEnumerable<string> files) => Logic.Mediator.SendCommand(new ProcessFilesMessage(files));
 
+    public void RegisterSongActionProvider(ISongActionProvider provider) =>
+        Logic.RegisterSongActionProvider(provider);
+
+    public void UnregisterSongActionProvider(ISongActionProvider provider) =>
+        Logic.UnregisterSongActionProvider(provider);
+
     public void LoadSongs(IEnumerable<WrappedStream> streams) =>
         Logic.Mediator.SendCommand(new LoadSongsMessage(streams));
 

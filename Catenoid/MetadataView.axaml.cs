@@ -36,7 +36,45 @@ public partial class MetadataView : Window
         {
             mainTreeView.Tapped += MainTreeView_Tapped;
         }
+        SizeChanged += MetadataView_SizeChanged;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+        };
         this.DoAfterInitTasksF();
+    }
+
+    private void MetadataView_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (IMG == null || mainTreeView == null) return;
+        if (e.NewSize.Width < 540)
+        {
+            Grid.SetColumn(IMG, 0);
+            Grid.SetRow(IMG, 0);
+            IMG.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            IMG.Width = 120;
+            IMG.Height = 120;
+            IMG.Margin = new Thickness(0, 0, 0, 8);
+            Grid.SetRow(mainTreeView, 1);
+            Grid.SetRowSpan(mainTreeView, 1);
+            Grid.SetColumnSpan(mainTreeView, 2);
+        }
+        else
+        {
+            Grid.SetColumn(IMG, 1);
+            Grid.SetRow(IMG, 0);
+            IMG.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+            IMG.Width = e.NewSize.Height < 420 ? 120 : 200;
+            IMG.Height = e.NewSize.Height < 420 ? 120 : 200;
+            IMG.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetRow(mainTreeView, 0);
+            Grid.SetRowSpan(mainTreeView, 2);
+            Grid.SetColumnSpan(mainTreeView, 1);
+        }
     }
 
     private static void MainTreeView_Tapped(object? sender, TappedEventArgs e)

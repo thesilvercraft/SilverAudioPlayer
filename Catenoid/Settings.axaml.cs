@@ -73,7 +73,16 @@ public partial class Settings : Window
         TransparencyText = this.FindControl<TextBox>("TransparencyText");
         CapBox = this.FindControl<ListBox>("CapBox");
         ProductIconButton = this.FindControl<Button>("ProductIconButton");
-        AutoSaveCheckBox = this.FindControl<CheckBox>("AutoSaveCheckBox");
+        AutoSaveSwitch = this.FindControl<ToggleSwitch>("AutoSaveSwitch");
+        SizeChanged += Settings_SizeChanged;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+        };
 
         ProductIconButton?.AddHandler(InputElement.PointerReleasedEvent, PointerReleasedProductIcon,
             RoutingStrategies.Tunnel, true);
@@ -97,6 +106,24 @@ public partial class Settings : Window
         };
         DataContext = _settingsDc;
         _ = LoadSettingsDataAsync(info);
+    }
+
+    private void Settings_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (_settingsDc != null)
+        {
+            _settingsDc.IsWideLayout = e.NewSize.Width >= 640;
+        }
+        if (ProductNameText != null && ProductDescText != null && ProductIconButton != null && ProductIconImage != null)
+        {
+            var compact = e.NewSize.Width < 560;
+            ProductNameText.FontSize = compact ? 28 : 48;
+            ProductDescText.FontSize = compact ? 14 : 20;
+            ProductIconButton.Width = compact ? 88 : 180;
+            ProductIconButton.Height = compact ? 88 : 180;
+            ProductIconImage.Width = compact ? 80 : 172;
+            ProductIconImage.Height = compact ? 80 : 172;
+        }
     }
 
     private async Task LoadSettingsDataAsync(List<ICodeInformation> info)
@@ -161,7 +188,7 @@ public partial class Settings : Window
     private void EnableMSI(object? sender, RoutedEventArgs e)
     {
         if (mainWindow == null) return;
-        var y = (CheckBox?)sender;
+        var y = (ToggleSwitch?)sender;
         if (y is not { IsFocused: true }) return;
         if (y is not { DataContext: IMusicStatusInterface msi }) return;
         if (y.IsChecked == msi.IsStarted) return;
@@ -443,6 +470,7 @@ public partial class Settings : Window
 
     private void RegisterClick(object? sender, RoutedEventArgs e)
     {
+#if !ANDROID
         if (mainWindow == null) return;
         if (RegistryRegistration.IsReg())
         {
@@ -452,6 +480,12 @@ public partial class Settings : Window
         {
             RegistryRegistration.RegisterUrlScheme(mainWindow);
         }
+#endif
+    }
+
+    private void PairPhoneClick(object? sender, RoutedEventArgs e)
+    {
+        mainWindow?.View.OpenPairPhone();
     }
 
     private void LicenseInfo(object? sender, RoutedEventArgs e)
@@ -565,12 +599,32 @@ public partial class Settings : Window
 
 public class SettingsDC(Settings settings) : ReactiveObject
 {
+    private bool _isWideLayout = true;
+    public bool IsWideLayout
+    {
+        get => _isWideLayout;
+        set => this.RaiseAndSetIfChanged(ref _isWideLayout, value);
+    }
+
     public WindowTransparencyLevel[] TransparencyTypes { get; set; } =
 
     [
         WindowTransparencyLevel.None, WindowTransparencyLevel.Transparent, WindowTransparencyLevel.Blur,
         WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Mica
     ];
+
+    private string _colorValidationError = string.Empty;
+    public string ColorValidationError
+    {
+        get => _colorValidationError;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _colorValidationError, value);
+            this.RaisePropertyChanged(nameof(HasColorValidationError));
+        }
+    }
+
+    public bool HasColorValidationError => !string.IsNullOrEmpty(_colorValidationError);
 
     public string _backgroundColour = WindowExtensions.envBackend.GetString(ConstStrings.BG) ?? "";
 
@@ -582,9 +636,11 @@ public class SettingsDC(Settings settings) : ReactiveObject
         {
             if (value.Contains('@'))
             {
-                throw new ArgumentException("Not a valid colour", nameof(BackgroundColour));
+                ColorValidationError = "Window background colour cannot contain '@'.";
+                return;
             }
 
+            ColorValidationError = string.Empty;
             this.RaiseAndSetIfChanged(ref _backgroundColour, value);
             WindowExtensions.envBackend.SetString(ConstStrings.BG, _backgroundColour);
 
@@ -604,9 +660,11 @@ public class SettingsDC(Settings settings) : ReactiveObject
         {
             if (value.Contains('@'))
             {
-                throw new ArgumentException("Not a valid colour", nameof(ProgressBarColour));
+                ColorValidationError = "Progress bar colour cannot contain '@'.";
+                return;
             }
 
+            ColorValidationError = string.Empty;
             this.RaiseAndSetIfChanged(ref _progressBarColour, value);
             WindowExtensions.envBackend.SetEnv(ConstStrings.PB, _progressBarColour);
 
@@ -628,9 +686,11 @@ public class SettingsDC(Settings settings) : ReactiveObject
         {
             if (value.Contains('@'))
             {
-                throw new ArgumentException("Not a valid colour", nameof(LyricsColour));
+                ColorValidationError = "Lyrics colour cannot contain '@'.";
+                return;
             }
 
+            ColorValidationError = string.Empty;
             this.RaiseAndSetIfChanged(ref _lyricsColour, value);
             WindowExtensions.envBackend.SetEnv(ConstStrings.Lrc, _lyricsColour);
 

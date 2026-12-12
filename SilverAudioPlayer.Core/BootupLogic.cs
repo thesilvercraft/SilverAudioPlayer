@@ -51,9 +51,13 @@ public class BootupLogic
         var confdir = Path.Combine(AppContext.BaseDirectory, "Configs");
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, ".portable")))
         {
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
             {
                 var configBase = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                if (string.IsNullOrEmpty(configBase))
+                {
+                    configBase = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                }
                 if (!string.IsNullOrEmpty(configBase))
                 {
                     confdir = Path.Combine(configBase, "SilverAudioPlayer");

@@ -9,42 +9,21 @@ public class SLibIndexMetadata : IMetadata
     {
     }
 
-    public string? Title => null;
-
-    public string? Artist => null;
-
-    public string? Album => null;
-
-    public string? Genre => null;
-
-    public int? Year => null;
-
-    public ulong? Bitrate => null;
-
-    public ulong? SampleRate => null;
-
-    public uint? Channels => null;
-
-    public int? TrackNumber => null;
-
-    public int? DiscNumber => null;
-
-    public string[]? Comments => null;
-
-    public IDictionary<string, string>? Entries => null;
-
-    public double? Duration => null;
-
-    public string? Lyrics  {
-        get;
-        set;
-    }
-
-    public IList<LyricPhrase>? SyncedLyrics
-    {
-        get;
-        set;
-    }
-
+    public Guid Guid { get; set; }
+    public string? Title { get; set; }
+    public string? Artist { get; set; }
+    public string? Album { get; set; }
+    public string? Genre { get; set; }
+    public int? Year { get; set; }
+    public ulong? Bitrate { get; set; }
+    public ulong? SampleRate { get; set; }
+    public uint? Channels { get; set; }
+    public int? TrackNumber { get; set; }
+    public int? DiscNumber { get; set; }
+    public string[]? Comments { get; set; }
+    public IDictionary<string, string>? Entries { get; set; }
+    public double? Duration { get; set; }
+    public string? Lyrics { get; set; }
+    public IList<LyricPhrase>? SyncedLyrics { get; set; }
     public IReadOnlyList<IPicture>? Pictures => null;
 }

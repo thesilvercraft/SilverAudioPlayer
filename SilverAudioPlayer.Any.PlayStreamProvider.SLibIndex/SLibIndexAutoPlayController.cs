@@ -255,6 +255,7 @@ public sealed class SLibIndexAutoPlayController
                 : Task.CompletedTask;
 
             stream = await streamTask;
+            await lyricsTask;
 
             if (_isAutoPlayEnabled)
             {
@@ -277,9 +278,6 @@ public sealed class SLibIndexAutoPlayController
                 SetRecommendReason($"Now playing: {track.Title} - {reason}");
             }
 
-            if (lyricsTask != Task.CompletedTask)
-                _ = lyricsTask;
-
             return true;
         }
         catch (Exception ex)
@@ -297,6 +295,10 @@ public sealed class SLibIndexAutoPlayController
 
         var apiBase = ServerUrl;
         var tracksSnapshot = AllTracks;
+        await Task.WhenAll(mix
+            .Where(t => t.HasLyrics || t.HasSyncedLyrics)
+            .Select(t => LoadLyricsAsync(apiBase, t)));
+
         var songTuples = await Task.Run(() =>
         {
             var list = new List<Tuple<WrappedStream, IMetadata?>>(mix.Count);
@@ -317,6 +319,133 @@ public sealed class SLibIndexAutoPlayController
             $"Smart Radio: {mix.Count} cohesive tracks across {mix.Select(m => m.Artist).Distinct().Count()} artists (Auto-Sort overridden).");
     }
 
+    public List<SLibIndexLiteTrack> GetAlbumTracks(string album)
+    {
+        if (string.IsNullOrWhiteSpace(album)) return [];
+        var trimmed = album.Trim();
+        lock (_sync)
+        {
+            return _allTracks
+                .Where(t => string.Equals(t.Album?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(t => t.DiscNumber ?? 0)
+                .ThenBy(t => t.TrackNumber ?? int.MaxValue)
+                .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    public async Task QueueAlbumAsync(string album, IMetadata? startAfterMetadata = null)
+    {
+        var playListener = _playListener;
+        if (playListener is null || string.IsNullOrWhiteSpace(album)) return;
+
+        if (AllTracks.Count == 0 && !_loadingLibrary)
+        {
+            await LoadLibraryAsync(ServerUrl, CancellationToken.None);
+        }
+
+        var albumTracks = GetAlbumTracks(album);
+        if (albumTracks.Count == 0)
+        {
+            SetStatus($"No tracks found for album '{album}' in SLibIndex.");
+            return;
+        }
+
+        if (startAfterMetadata != null)
+        {
+            var idx = albumTracks.FindIndex(t =>
+                (startAfterMetadata is SLibIndexLiteTrack lite && t.Guid == lite.Guid) ||
+                string.Equals(t.Title?.Trim(), startAfterMetadata.Title?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                albumTracks = albumTracks.Skip(idx + 1).ToList();
+            }
+        }
+
+        if (albumTracks.Count == 0)
+        {
+            SetStatus($"Already at the end of album '{album}'.");
+            return;
+        }
+
+        var apiBase = ServerUrl;
+        var tracksSnapshot = AllTracks;
+        using (var lyricsSem = new SemaphoreSlim(6))
+        {
+            await Task.WhenAll(albumTracks
+                .Where(t => t.HasLyrics || t.HasSyncedLyrics)
+                .Select(async t =>
+                {
+                    await lyricsSem.WaitAsync();
+                    try
+                    {
+                        await LoadLyricsAsync(apiBase, t);
+                    }
+                    finally
+                    {
+                        lyricsSem.Release();
+                    }
+                }));
+        }
+
+        var songTuples = await Task.Run(() =>
+        {
+            var list = new List<Tuple<WrappedStream, IMetadata?>>(albumTracks.Count);
+            foreach (var track in albumTracks)
+            {
+                Recommender.EnrichMetadata(track, tracksSnapshot);
+                var streamUrl = $"{apiBase}/tracks/{track.Guid:D}/download";
+                var stream = new WrappedHttpStream(streamUrl, HttpClient);
+                list.Add(new Tuple<WrappedStream, IMetadata?>(stream, track));
+            }
+            return list;
+        });
+
+        playListener.AutoSortEnabled = false;
+        playListener.LoadSongs(songTuples);
+        SetStatus($"Queued {albumTracks.Count} track(s) from '{album}' in album order (Auto-Play standing by).");
+        SetRecommendReason($"Album Queue: '{album}' ({albumTracks.Count} tracks in order)");
+    }
+
+    private async Task<(bool HasUpcoming, int RemainingCount, string? AlbumName)> CheckUpcomingQueueAsync(
+        SLibIndexLiteTrack? currentSnapshot)
+    {
+        var statusListener = _statusListener;
+        if (statusListener == null) return (false, 0, null);
+
+        try
+        {
+            var queue = await statusListener.GetQueue();
+            if (queue == null || queue.Count <= 1) return (false, 0, null);
+
+            var currentIdx = -1;
+            if (currentSnapshot != null)
+            {
+                currentIdx = queue.FindIndex(s =>
+                    ReferenceEquals(s.Metadata, currentSnapshot) ||
+                    (s.Metadata is SLibIndexLiteTrack lite && lite.Guid == currentSnapshot.Guid) ||
+                    (string.Equals(s.Metadata?.Title?.Trim(), currentSnapshot.Title?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(s.Metadata?.Artist?.Trim(), currentSnapshot.Artist?.Trim(), StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (currentIdx < 0)
+            {
+                // Queue has multiple items and we couldn't pinpoint current -> still stand by if queue > 1
+                return (true, queue.Count - 1, currentSnapshot?.Album);
+            }
+
+            var remaining = queue.Count - 1 - currentIdx;
+            if (remaining <= 0) return (false, 0, null);
+
+            var nextAlbum = queue[currentIdx + 1].Metadata?.Album?.Trim();
+            return (true, remaining, nextAlbum);
+        }
+        catch
+        {
+            return (false, 0, null);
+        }
+    }
+
     public void TriggerPreloadNextTrack()
     {
         if (!_isAutoPlayEnabled || _preloadingInProgress || _preloadedNextTrack != null) return;
@@ -325,11 +454,25 @@ public sealed class SLibIndexAutoPlayController
         if (tracksSnapshot.Count == 0 || currentSnapshot == null || _playListener == null) return;
 
         _preloadingInProgress = true;
+
         _ = Task.Run(async () =>
         {
             try
             {
                 if (!_isAutoPlayEnabled || _preloadedNextTrack != null) return;
+
+                // Chill out if the queue already has upcoming tracks (e.g. a full album or mix)
+                var (hasUpcoming, remaining, upcomingAlbum) = await CheckUpcomingQueueAsync(currentSnapshot);
+                if (hasUpcoming)
+                {
+                    var label = !string.IsNullOrEmpty(upcomingAlbum) &&
+                                string.Equals(upcomingAlbum, currentSnapshot.Album?.Trim(), StringComparison.OrdinalIgnoreCase)
+                        ? $"Playing album '{upcomingAlbum}' ({remaining} track(s) left) — Auto-Play standing by."
+                        : $"Queue has {remaining} upcoming track(s) — Auto-Play standing by.";
+                    SetStatus(label);
+                    return;
+                }
+
                 SetStatus("Auto-Play: selecting next smart track…");
 
                 var apiBase = ServerUrl;
@@ -337,7 +480,13 @@ public sealed class SLibIndexAutoPlayController
                 if (pick?.Track == null || !_isAutoPlayEnabled || _preloadedNextTrack != null) return;
 
                 var streamUrl = $"{apiBase}/tracks/{pick.Track.Guid:D}/download";
-                var stream = new WrappedHttpStream(streamUrl, HttpClient);
+                var streamTask = Task.Run(() => new WrappedHttpStream(streamUrl, HttpClient));
+                var lyricsTask = pick.Track.HasLyrics || pick.Track.HasSyncedLyrics
+                    ? LoadLyricsAsync(apiBase, pick.Track)
+                    : Task.CompletedTask;
+
+                var stream = await streamTask;
+                await lyricsTask;
 
                 if (!_isAutoPlayEnabled || _preloadedNextTrack != null ||
                     _currentPlayingTrack?.Guid != currentSnapshot.Guid)
@@ -352,6 +501,7 @@ public sealed class SLibIndexAutoPlayController
                 var playListener = _playListener;
                 if (playListener != null)
                 {
+                    Recommender.RecordQueued(pick.Track.Guid);
                     Recommender.EnrichMetadata(pick.Track, tracksSnapshot);
                     playListener.AutoSortEnabled = false;
                     playListener.LoadSong(stream, pick.Track);
@@ -457,6 +607,9 @@ public sealed class SLibIndexAutoPlayController
             var tracksSnapshot = AllTracks;
             if (!_isAutoPlayEnabled || tracksSnapshot.Count == 0) return;
 
+            var (hasUpcoming, _, _) = await CheckUpcomingQueueAsync(_currentPlayingTrack);
+            if (hasUpcoming) return;
+
             if (_preloadedNextTrack != null)
             {
                 var queued = _preloadedNextTrack;
@@ -499,6 +652,9 @@ public sealed class SLibIndexAutoPlayController
 
     private async Task LoadLyricsAsync(string apiBase, SLibIndexLiteTrack track)
     {
+        if (track.SyncedLyrics is { Count: > 0 } || !string.IsNullOrEmpty(track.Lyrics))
+            return;
+
         try
         {
             using var response = await HttpClient.GetAsync($"{apiBase}/tracks/{track.Guid:D}/lyrics");
@@ -533,7 +689,7 @@ public sealed class SLibIndexAutoPlayController
         {
             if (item.TryGetProperty("timeStampInMilliSeconds", out var tsProp) &&
                 item.TryGetProperty("content", out var contentProp) &&
-                tsProp.TryGetInt32(out var ms))
+                (tsProp.TryGetInt32(out var ms) || (tsProp.TryGetDouble(out var msD) && (ms = (int)Math.Round(msD)) >= 0)))
             {
                 phrases.Add(new LyricPhrase(ms, contentProp.GetString() ?? ""));
             }

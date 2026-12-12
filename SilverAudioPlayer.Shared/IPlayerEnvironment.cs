@@ -12,6 +12,8 @@ public interface IPlayerEnvironment : ICodeInformation
     public Task<IMetadata?>? GetMetadataAsync(WrappedStream stream);
     public Task<IReadOnlyList<MimeType>> SupportedMimeTypes();
     public IDictionary<string, string>? GetEntriesForCurrentTrack();
+    public void RegisterSongActionProvider(ISongActionProvider provider) { }
+    public void UnregisterSongActionProvider(ISongActionProvider provider) { }
 }
 
 public interface IFullPlayerEnvironment : IPlayStreamProviderListener,

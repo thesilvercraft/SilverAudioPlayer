@@ -14,6 +14,13 @@
         <TextBox Name="SearchBox" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8,0,8"
                  PlaceholderText="Filter tracks by title, artist, album, or filename" />
         <ListBox Name="TrackList" Grid.Row="2" Grid.Column="0" Margin="0,0,10,0">
+            <ListBox.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Play Track" Click="PlayButton_Click" />
+                    <MenuItem Header="Show Album" Click="ShowAlbumMenuItem_Click" />
+                    <MenuItem Header="Add Album to Queue" Click="AddAlbumToQueueMenuItem_Click" />
+                </ContextMenu>
+            </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:SLibIndexLiteTrack">
                     <StackPanel Margin="4,6" Spacing="2">
@@ -30,6 +37,10 @@
                 <TextBlock Name="SelectedTrackText" Text="Select a track to see its artwork." TextWrapping="Wrap" />
                 <WrapPanel Orientation="Horizontal">
                     <Button Name="PlayButton" Content="Play track" Margin="0,0,8,4" />
+                    <Button Name="AddAlbumButton" Content="Add Album to Queue" Margin="0,0,8,4" IsEnabled="False"
+                            ToolTip.Tip="Queue all tracks from the selected track's album in track order" />
+                    <Button Name="ShowAlbumButton" Content="Show Album" Margin="0,0,8,4" IsEnabled="False"
+                            ToolTip.Tip="Filter the track list to the selected track's album" />
                     <Button Name="SmartNextButton" Content="Smart Next (AI)" Margin="0,0,8,4" />
                     <Button Name="RadioMixButton" Content="Play Radio Mix (10 songs)" Margin="0,0,8,4" />
                     <Button Name="LikeButton" Content="👍 Like" Margin="0,0,8,4"

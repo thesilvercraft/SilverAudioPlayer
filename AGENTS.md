@@ -41,6 +41,9 @@ dotnet build SilverAudioPlayer.Console/SilverAudioPlayer.Console.csproj
 
 # Build specific plugin (e.g., NAudio provider)
 dotnet build SilverAudioPlayer.NAudio/SilverAudioPlayer.Any.PlayProvider.NAudio.csproj
+
+# Build Android APK (inside toolbox with android workload, Android SDK, and JDK 21)
+dotnet build Catenoid.Android/Catenoid.Android.csproj -p:AndroidSdkDirectory=$HOME/Android/Sdk -p:JavaSdkDirectory=$HOME/Android/jdk-21
 ```
 
 ### 2.3 Running the Applications
@@ -66,7 +69,8 @@ The solution is divided into distinct functional categories:
 
 ```
 SilverAudioPlayer/
-├── Catenoid/                                 # Avalonia 12 Desktop GUI host
+├── Catenoid/                                 # Avalonia 12 Desktop GUI host (wraps MainView)
+├── Catenoid.Android/                         # Avalonia 12 Android head (SingleView, MediaPlayer, MediaSession)
 ├── SilverAudioPlayer.Console/                # Lightweight terminal frontend
 ├── SilverAudioPlayer.Core/                   # Central orchestration engine (Logic<T>, subsystems)
 ├── SilverAudioPlayer.Shared/                 # Public contracts, interfaces, and core domain models
@@ -149,7 +153,7 @@ graph TD
 ### 4.2 Dynamic Plugin Composition (MEF via `Silver.Composition`)
 Instead of hardcoding dependencies, the player dynamically imports plugins:
 1. Plugins decorate export classes with `[Export(typeof(INTERFACE))]` and implement `ICodeInformation`.
-2. Bootup uses `PlatformLogicHelper.SatisfyImports(Logic, serviceProvider)` to reflect over `[ImportMany]` and `[Import]` fields in `ILogicImportable`.
+2. Bootup uses `PlatformLogicHelper.SatisfyImports(Logic, serviceProvider)` on desktop to reflect over `[ImportMany]` and `[Import]` fields in `ILogicImportable`. On Android (`#if ANDROID`), `AndroidPluginRegistry.Register` directly registers compiled-in providers instead of scanning `AppContext.BaseDirectory` for loose DLLs.
 3. Discovered plugins are populated into `PluginRegistry` (`IPlayProvider`, `IMetadataProvider`, `IMusicStatusInterface`, `IPlayStreamProvider`, `IPlaylistReader`, `ISyncPlugin`).
 
 ### 4.3 In-Memory Mediator Pattern

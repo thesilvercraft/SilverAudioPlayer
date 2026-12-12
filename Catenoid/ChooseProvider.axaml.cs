@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using DynamicData;
 using SilverAudioPlayer.Shared;
 using System.Collections.Generic;
@@ -23,18 +25,32 @@ namespace Catenoid
             dc = new();
             DataContext = dc;
             CapBox = this.FindControl<ListBox>("CapBox");
-            if (CapBox != null)
+            KeyDown += (_, e) =>
             {
-                CapBox.SelectionChanged += CapBox_SelectionChanged;
-            }
+                if (e.Key == Key.Enter)
+                {
+                    ConfirmSelection();
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Escape)
+                {
+                    Selected = null;
+                    Close();
+                    e.Handled = true;
+                }
+            };
         }
 
-        private void CapBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        private void ConfirmSelection()
         {
-            if (CapBox.SelectedItem == null) return;
-            Selected = ((InfoPRecord)CapBox.SelectedItem).Item;
+            if (CapBox?.SelectedItem is not InfoPRecord record) return;
+            Selected = record.Item;
             Close();
         }
+
+        private void ConfirmButton_Click(object? sender, RoutedEventArgs e) => ConfirmSelection();
+
+        private void CapBox_DoubleTapped(object? sender, TappedEventArgs e) => ConfirmSelection();
 
         public bool? SetAsDefaultForFileType => dc.SetAsDefaultForFileType;
 

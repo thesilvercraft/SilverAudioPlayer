@@ -3,20 +3,25 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        MinWidth="300" MinHeight="240"
         x:Class="Catenoid.PlaylistWindow"
-        Title="PlaylistWindow">
-        <Grid Name="MainGrid" RowDefinitions="25,*, 50" Margin="5" DoubleTapped="MainGrid_OnDoubleTapped">
-                <TextBlock Text="Playlist managment" Margin="5" />
-                <ListBox Grid.Row="1" Background="#936F6F6F" CornerRadius="2" ItemsSource="{Binding Playlists}" SelectionMode="Multiple" Selection="{Binding Selection}"  >
+        Title="Playlist manager">
+        <Grid Name="MainGrid" RowDefinitions="Auto,*,Auto,Auto" Margin="6">
+                <TextBlock Text="Playlist management" FontSize="18" FontWeight="SemiBold" Margin="4" />
+                <ListBox Name="PlaylistListBox" Grid.Row="1" Background="Transparent" CornerRadius="2"
+                         ItemsSource="{Binding Playlists}" SelectionMode="Multiple" Selection="{Binding Selection}"
+                         DoubleTapped="PlaylistListBox_OnDoubleTapped" KeyDown="PlaylistListBox_OnKeyDown">
                         <ListBox.ContextMenu>
                                 <ContextMenu>
-                                        <MenuItem Header="Delete Selected" Click="DeleteSelected" />
+                                        <MenuItem Header="Load selected" Click="LoadSelectedClick" />
+                                        <MenuItem Header="Delete selected" Foreground="#D32F2F" Click="DeleteSelected" InputGesture="Delete" />
                                 </ContextMenu>
                         </ListBox.ContextMenu>
                 </ListBox>
-                <Grid Grid.Row="2" ColumnDefinitions="*, 100">
-                        <TextBox Name="PlaylistFileName"></TextBox>
-                        <Button Grid.Column="1" Click="SavePlaylistClick">Save</Button>
+                <TextBlock Name="PlaylistStatusText" Grid.Row="2" IsVisible="False" TextWrapping="Wrap" Margin="4,4,4,0" />
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                        <TextBox Name="PlaylistFileName" PlaceholderText="Playlist name" Margin="0,0,6,0"></TextBox>
+                        <Button Grid.Column="1" MinWidth="88" MinHeight="44" Click="SavePlaylistClick">Save</Button>
                 </Grid>
         </Grid>
 </Window>

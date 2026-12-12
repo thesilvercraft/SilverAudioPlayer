@@ -67,6 +67,13 @@ Catenoid
 
     public override IConfigurableWindow? TryGetWindow(IEnumerable<IConfigurableElement> elements)
     {
+        if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime &&
+            App.mainView != null)
+        {
+            App.mainView.ShowConfigurableOverlay("Configure", elements);
+            return null;
+        }
+
         EkonrensisWindow window = new();
         window.HandleConfiguration(elements);
         return window;

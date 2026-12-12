@@ -97,6 +97,7 @@ public class SLibIndexRecommender
     }
 
     private volatile bool _internalEngineLoaded;
+    private volatile bool _feedbackLoaded;
     private readonly Lock _loadSync = new();
     private readonly Lock _fileWriteSync = new();
     private CancellationTokenSource? _playHistorySaveCts;
@@ -150,6 +151,7 @@ public class SLibIndexRecommender
     public void RecordPlayed(Guid trackGuid)
     {
         if (trackGuid == Guid.Empty) return;
+        EnsureFeedbackAndHistoryLoaded();
         lock (_sync)
         {
             if (History.Count == 0 || History[^1] != trackGuid)
@@ -174,6 +176,15 @@ public class SLibIndexRecommender
         SavePlayHistory();
     }
 
+    public void RecordQueued(Guid trackGuid)
+    {
+        if (trackGuid == Guid.Empty) return;
+        lock (_sync)
+        {
+            PlayedInSession.Add(trackGuid);
+        }
+    }
+
     /// <summary>
     /// Contextual negative feedback: Indicates a track was skipped or "not a fit" for the current session/transition.
     /// Does NOT permanently block or delete the track! It steers the session latent space away from this subspace
@@ -182,6 +193,7 @@ public class SLibIndexRecommender
     public void RecordNegativeCue(Guid trackGuid, string? fromArtist = null, string? candidateArtist = null, string reason = "")
     {
         if (trackGuid == Guid.Empty) return;
+        EnsureFeedbackAndHistoryLoaded();
         lock (_sync)
         {
             PlayedInSession.Add(trackGuid);
@@ -230,6 +242,7 @@ public class SLibIndexRecommender
     public void RecordPositiveCue(Guid trackGuid, string? fromArtist = null, string? candidateArtist = null, string reason = "")
     {
         if (trackGuid == Guid.Empty) return;
+        EnsureFeedbackAndHistoryLoaded();
         lock (_sync)
         {
             _likedGuids.Add(trackGuid);
@@ -469,77 +482,103 @@ public class SLibIndexRecommender
                 }
             }
 
-            if (File.Exists(UserFeedbackJsonPath))
-            {
-                try
-                {
-                    var fbJson = File.ReadAllText(UserFeedbackJsonPath);
-                    var fb = JsonSerializer.Deserialize<UserFeedbackData>(fbJson, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-                    if (fb != null)
-                    {
-                        lock (_sync)
-                        {
-                            foreach (var gStr in fb.LikedGuids)
-                                if (Guid.TryParse(gStr, out var g)) _likedGuids.Add(g);
-
-                            foreach (var m in fb.TransitionMismatches)
-                            {
-                                if (!string.IsNullOrWhiteSpace(m.FromArtist) && !string.IsNullOrWhiteSpace(m.ToArtist) && m.Count > 0)
-                                {
-                                    var key = (m.FromArtist.Trim().ToLowerInvariant(), m.ToArtist.Trim().ToLowerInvariant());
-                                    _transitionMismatches[key] = m.Count;
-                                }
-                            }
-
-                            foreach (var a in fb.TransitionAffinities)
-                            {
-                                if (!string.IsNullOrWhiteSpace(a.FromArtist) && !string.IsNullOrWhiteSpace(a.ToArtist) && a.Affinity > 0)
-                                {
-                                    var key = (a.FromArtist.Trim().ToLowerInvariant(), a.ToArtist.Trim().ToLowerInvariant());
-                                    _transitionAffinities[key] = Math.Min(1.0f, a.Affinity);
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"Failed to load user feedback: {ex.Message}");
-                }
-            }
-
-            if (File.Exists(PlayHistoryJsonPath))
-            {
-                try
-                {
-                    var histJson = File.ReadAllText(PlayHistoryJsonPath);
-                    var hist = JsonSerializer.Deserialize<Dictionary<string, TrackPlayStats>>(histJson, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-                    if (hist != null)
-                    {
-                        lock (_sync)
-                        {
-                            foreach (var kv in hist)
-                            {
-                                if (Guid.TryParse(kv.Key, out var g))
-                                    _playStats[g] = kv.Value;
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"Failed to load play history: {ex.Message}");
-                }
-            }
+            EnsureFeedbackAndHistoryLoadedLocked();
 
             _internalEngineLoaded = true;
         }
+    }
+
+    private void EnsureFeedbackAndHistoryLoaded()
+    {
+        if (_feedbackLoaded) return;
+        lock (_loadSync)
+        {
+            if (_feedbackLoaded) return;
+            EnsureFeedbackAndHistoryLoadedLocked();
+        }
+    }
+
+    private void EnsureFeedbackAndHistoryLoadedLocked()
+    {
+        if (_feedbackLoaded) return;
+
+        if (File.Exists(UserFeedbackJsonPath))
+        {
+            try
+            {
+                var fbJson = File.ReadAllText(UserFeedbackJsonPath);
+                var fb = JsonSerializer.Deserialize<UserFeedbackData>(fbJson, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (fb != null)
+                {
+                    lock (_sync)
+                    {
+                        foreach (var gStr in fb.LikedGuids)
+                            if (Guid.TryParse(gStr, out var g)) _likedGuids.Add(g);
+
+                        foreach (var m in fb.TransitionMismatches)
+                        {
+                            if (!string.IsNullOrWhiteSpace(m.FromArtist) && !string.IsNullOrWhiteSpace(m.ToArtist) && m.Count > 0)
+                            {
+                                var key = (m.FromArtist.Trim().ToLowerInvariant(), m.ToArtist.Trim().ToLowerInvariant());
+                                _transitionMismatches[key] = m.Count;
+                            }
+                        }
+
+                        foreach (var a in fb.TransitionAffinities)
+                        {
+                            if (!string.IsNullOrWhiteSpace(a.FromArtist) && !string.IsNullOrWhiteSpace(a.ToArtist) && a.Affinity > 0)
+                            {
+                                var key = (a.FromArtist.Trim().ToLowerInvariant(), a.ToArtist.Trim().ToLowerInvariant());
+                                _transitionAffinities[key] = Math.Min(1.0f, a.Affinity);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to load user feedback: {ex.Message}");
+            }
+        }
+
+        if (File.Exists(PlayHistoryJsonPath))
+        {
+            try
+            {
+                var histJson = File.ReadAllText(PlayHistoryJsonPath);
+                var hist = JsonSerializer.Deserialize<Dictionary<string, TrackPlayStats>>(histJson, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (hist != null)
+                {
+                    lock (_sync)
+                    {
+                        foreach (var kv in hist)
+                        {
+                            if (Guid.TryParse(kv.Key, out var g))
+                            {
+                                // Preserve any newer in-memory play recorded before load
+                                if (!_playStats.TryGetValue(g, out var existing) ||
+                                    kv.Value.LastPlayedUtc > existing.LastPlayedUtc)
+                                {
+                                    _playStats[g] = kv.Value;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to load play history: {ex.Message}");
+            }
+        }
+
+        _feedbackLoaded = true;
     }
 
     private List<string> GetArtistTags(string artist)
@@ -788,7 +827,7 @@ public class SLibIndexRecommender
         var lastBpm = _trackBpm != null && lastValidIdx < _trackBpm.Length ? _trackBpm[lastValidIdx] : 0f;
         var lastLoudness = _trackLoudnessDb != null && lastValidIdx < _trackLoudnessDb.Length ? _trackLoudnessDb[lastValidIdx] : 0f;
 
-        var ctx = BuildScoringContext(trackByGuid, historySnapshot);
+        var ctx = BuildScoringContext(trackByGuid, historySnapshot, playedSnapshot);
         var candidates = new List<(SLibIndexLiteTrack track, float score, float rawSim, string reason)>();
 
         foreach (var track in libraryTracks)
@@ -841,8 +880,8 @@ public class SLibIndexRecommender
             return PickFallbackTrack(libraryTracks, playedSnapshot, "Library fallback");
         }
 
-        var topDiverse = SelectDiverseTopK(candidates, k: 5);
-        var chosen = SampleSoftmax(topDiverse, temperature);
+        var topDiverse = SelectDiverseTopK(candidates, k: 8);
+        var chosen = SampleSoftmax(topDiverse, Math.Max(temperature, 0.16));
 
         var reasonPrefix = string.IsNullOrEmpty(chosen.reason) ? "" : $"{chosen.reason}, ";
         return new RecommendationResult
@@ -866,7 +905,7 @@ public class SLibIndexRecommender
             return PickLibraryStart(libraryTracks, playedSnapshot, "Metadata library start");
         }
 
-        var ctx = BuildScoringContext(trackByGuid, historySnapshot);
+        var ctx = BuildScoringContext(trackByGuid, historySnapshot, playedSnapshot);
         if (ctx.HistoryTracks.Count == 0)
         {
             return PickLibraryStart(libraryTracks, playedSnapshot, "Metadata library start");
@@ -892,8 +931,8 @@ public class SLibIndexRecommender
             return PickFallbackTrack(libraryTracks, playedSnapshot, "Metadata fallback");
         }
 
-        var topDiverse = SelectDiverseTopK(candidates, k: 5);
-        var chosen = SampleSoftmax(topDiverse, Math.Max(temperature, 0.14));
+        var topDiverse = SelectDiverseTopK(candidates, k: 8);
+        var chosen = SampleSoftmax(topDiverse, Math.Max(temperature, 0.16));
 
         return new RecommendationResult
         {
@@ -916,32 +955,72 @@ public class SLibIndexRecommender
         public HashSet<string> LastArtistTokens { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<(string Title, string Artist)> PlayedTitleArtistPairs { get; init; } = [];
         public HashSet<string> PlayedTitles { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<Guid> RecentlyPlayedGuids { get; init; } = [];
         public Dictionary<string, int> RecentArtistCounts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public int ConsecutiveSameArtist { get; init; }
     }
 
+    private static string NormalizeTitleForDedup(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "";
+        var s = title.Trim();
+        var parenIdx = s.IndexOf('(');
+        if (parenIdx > 2) s = s[..parenIdx];
+        var bracketIdx = s.IndexOf('[');
+        if (bracketIdx > 2) s = s[..bracketIdx];
+        return s.Trim().ToLowerInvariant();
+    }
+
     private ScoringContext BuildScoringContext(
         Dictionary<Guid, SLibIndexLiteTrack> trackByGuid,
-        List<Guid> historySnapshot)
+        List<Guid> historySnapshot,
+        HashSet<Guid> playedSnapshot)
     {
         var historyTracks = new List<SLibIndexLiteTrack>();
         var playedTitleArtist = new HashSet<(string Title, string Artist)>();
         var playedTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var recentArtistCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        // Deduplicate across ALL tracks played in this session (not just last 25)
+        foreach (var guid in playedSnapshot)
+        {
+            if (!trackByGuid.TryGetValue(guid, out var t)) continue;
+            var normTitle = NormalizeTitleForDedup(t.Title);
+            var artist = t.Artist?.Trim().ToLowerInvariant() ?? "";
+            if (!string.IsNullOrEmpty(normTitle))
+            {
+                playedTitles.Add(normTitle);
+                playedTitleArtist.Add((normTitle, artist));
+            }
+        }
+
+        // Also block GUIDs and (Title, Artist) for tracks played in the last 6 hours across restarts
+        var recentlyPlayedGuids = new HashSet<Guid>();
+        var nowUtc = DateTime.UtcNow;
+        lock (_sync)
+        {
+            foreach (var (guid, stat) in _playStats)
+            {
+                if ((nowUtc - stat.LastPlayedUtc).TotalHours < 6.0)
+                {
+                    recentlyPlayedGuids.Add(guid);
+                    if (trackByGuid.TryGetValue(guid, out var t))
+                    {
+                        var normTitle = NormalizeTitleForDedup(t.Title);
+                        var artist = t.Artist?.Trim().ToLowerInvariant() ?? "";
+                        if (!string.IsNullOrEmpty(normTitle))
+                            playedTitleArtist.Add((normTitle, artist));
+                    }
+                }
+            }
+        }
+
         for (var i = 0; i < historySnapshot.Count; i++)
         {
             if (!trackByGuid.TryGetValue(historySnapshot[i], out var t)) continue;
             historyTracks.Add(t);
 
-            var title = t.Title?.Trim() ?? "";
             var artist = t.Artist?.Trim() ?? "";
-            if (!string.IsNullOrEmpty(title))
-            {
-                playedTitles.Add(title);
-                playedTitleArtist.Add((title.ToLowerInvariant(), artist.ToLowerInvariant()));
-            }
-
             // Count artist frequency over the most recent 12 tracks
             if (i >= historySnapshot.Count - 12 && !string.IsNullOrEmpty(artist))
             {
@@ -980,6 +1059,7 @@ public class SLibIndexRecommender
             LastArtistTokens = SplitArtists(lastArtist).ToHashSet(StringComparer.OrdinalIgnoreCase),
             PlayedTitleArtistPairs = playedTitleArtist,
             PlayedTitles = playedTitles,
+            RecentlyPlayedGuids = recentlyPlayedGuids,
             RecentArtistCounts = recentArtistCounts,
             ConsecutiveSameArtist = consecutiveSameArtist
         };
@@ -992,14 +1072,17 @@ public class SLibIndexRecommender
     {
         if (playedSnapshot.Contains(track.Guid)) return false;
 
+        // Cross-session cooldown: don't repeat tracks played in the last 6 hours
+        if (ctx.RecentlyPlayedGuids.Contains(track.Guid)) return false;
+
         // Strictly ignore short tracks (< 60s) and excessively long tracks (> 600s)
         if (!IsAcceptableDuration(track, MinTrackDurationSec, MaxTrackDurationSec)) return false;
 
-        // Block exact (title, artist) repeats to avoid alternate versions/remasters of the exact same song
-        var title = track.Title?.Trim() ?? "";
-        var artist = track.Artist?.Trim() ?? "";
-        if (!string.IsNullOrEmpty(title) &&
-            ctx.PlayedTitleArtistPairs.Contains((title.ToLowerInvariant(), artist.ToLowerInvariant())))
+        // Block exact/normalized (title, artist) repeats to avoid alternate versions/remasters of the same song
+        var normTitle = NormalizeTitleForDedup(track.Title);
+        var artist = track.Artist?.Trim().ToLowerInvariant() ?? "";
+        if (!string.IsNullOrEmpty(normTitle) &&
+            ctx.PlayedTitleArtistPairs.Contains((normTitle, artist)))
         {
             return false;
         }
@@ -1032,10 +1115,11 @@ public class SLibIndexRecommender
         var tTags = GetArtistTags(tArtist);
         var tIsOst = ClassifySoundtrack(tTags, track.Genre);
 
-        // Mild penalty if same title by a different artist (avoids hearing "Battle" back-to-back, without hard-blocking)
-        if (!string.IsNullOrEmpty(tTitle) && ctx.PlayedTitles.Contains(tTitle))
+        // Mild penalty if normalized title was already played by a different artist
+        var tNormTitle = NormalizeTitleForDedup(tTitle);
+        if (!string.IsNullOrEmpty(tNormTitle) && ctx.PlayedTitles.Contains(tNormTitle))
         {
-            score -= 0.25f;
+            score -= 0.30f;
         }
 
         // 1. Soundtrack / VGM separation (only when both tracks have a known classification)
@@ -1174,25 +1258,27 @@ public class SLibIndexRecommender
         }
         if (isLiked)
         {
-            score += 0.25f;
+            score += 0.10f;
             reasons.Add("liked track");
         }
 
         if (playStat != null)
         {
             var hoursSince = (DateTime.UtcNow - playStat.LastPlayedUtc).TotalHours;
-            if (hoursSince is >= 0 and < 2.0)
-                score -= 0.45f;
-            else if (hoursSince is >= 2.0 and < 24.0)
-                score -= 0.20f;
+            if (hoursSince is >= 0 and < 24.0)
+                score -= 0.60f;
+            else if (hoursSince is >= 24.0 and < 48.0)
+                score -= 0.35f;
+            else if (hoursSince is >= 48.0 and < 168.0)
+                score -= 0.15f;
 
             if (playStat.SkipCount > playStat.PlayCount)
                 score -= Math.Min(0.45f, (playStat.SkipCount - playStat.PlayCount) * 0.15f);
         }
         else
         {
-            // Gentle discovery bonus for unplayed tracks
-            score += 0.04f;
+            // Discovery bonus for unplayed tracks
+            score += 0.08f;
         }
 
         if (_userProfile != null)
@@ -1200,11 +1286,11 @@ public class SLibIndexRecommender
             var artistLower = tArtist.ToLowerInvariant();
             if (_userProfile.LovedArtists != null && _userProfile.LovedArtists.ContainsKey(artistLower))
             {
-                score += 0.20f;
+                score += 0.08f;
             }
             if (!string.IsNullOrEmpty(tTitle) && _userProfile.LovedTitles != null && _userProfile.LovedTitles.Contains(tTitle.ToLowerInvariant()))
             {
-                score += 0.25f;
+                score += 0.10f;
             }
             if (_userProfile.DislikedArtists != null && _userProfile.DislikedArtists.ContainsKey(artistLower))
             {
@@ -1216,7 +1302,7 @@ public class SLibIndexRecommender
             }
             if (_userProfile.TopArtists != null && _userProfile.TopArtists.TryGetValue(artistLower, out var artistPlays) && artistPlays > 0)
             {
-                score += MathF.Min(0.10f, MathF.Log10(1f + artistPlays) * 0.04f);
+                score += MathF.Min(0.05f, MathF.Log10(1f + artistPlays) * 0.02f);
             }
         }
 

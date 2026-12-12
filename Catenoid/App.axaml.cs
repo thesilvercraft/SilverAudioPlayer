@@ -150,12 +150,14 @@ public class App : Application
     public static string _configPath = string.Empty;
     public static SilverAudioPlayer.Shared.CommandPalette CommandPalette = new();
     public static MainWindow? mainWindow;
+    public static MainView? mainView;
     public static GuiSink sink = new();
     private static readonly BootupLogic BootupLogic = new();
     private static readonly Lock ConfigWriteLock = new();
 
     private static void ShowFatalKDialog(string detailedError)
     {
+#if !ANDROID
         if (!File.Exists(Program.KDialogLocation)) return;
         var psi = new ProcessStartInfo
         {
@@ -170,38 +172,103 @@ public class App : Application
         psi.ArgumentList.Add("An unexpected error occured \nPlease report this issue on gitlab.");
         psi.ArgumentList.Add(detailedError);
         using var proc = Process.Start(psi);
+#endif
+    }
+
+    private static IServiceProvider InitializeSharedApp()
+    {
+        var services = BootupLogic.BuildServices();
+        var configPathProvider = services.GetRequiredService<IConfigPathProvider>();
+        _configPath = configPathProvider.GetPath("SilverAudioPlayer.Config.xml");
+        mwconfreader = new CommentXmlConfigReaderNotifyWhenChanged<Config>();
+        if (!File.Exists(_configPath)) mwconfreader.Write(new Config(), _configPath);
+        mwconfig = mwconfreader.Read(_configPath) ?? new Config();
+        if (mwconfig is INotifyPropertyChanged y)
+        {
+            y.PropertyChanged += (x, _) =>
+            {
+                if (x != mwconfig || mwconfig is not ICanBeToldThatAPartOfMeIsChanged L) return;
+                lock (ConfigWriteLock)
+                {
+                    if (!L.AllowedToRead) return;
+                    L.AllowedToRead = false;
+                    try
+                    {
+                        mwconfreader.Write(mwconfig, _configPath);
+                    }
+                    finally
+                    {
+                        L.AllowedToRead = true;
+                    }
+                }
+            };
+        }
+        return services;
+    }
+
+    private Task InitializeLogicAndProviders(MainView mv, IServiceProvider services, ILogger logger)
+    {
+        mv.Logic.Log = logger;
+        Environment.SetEnvironmentVariable("BASEDIR", AppContext.BaseDirectory);
+#if ANDROID
+        Catenoid.Android.AndroidPluginRegistry.Register(mv.Logic, services);
+#else
+        PlatformLogicHelper.SatisfyImports(mv.Logic, services);
+#endif
+        if (mv.Logic.PlayProviders == null)
+            throw new ProvidersReturnedNullException("The 'mv.Logic.Providers' returned null.");
+        mv.Logic.PlayableMimes = [];
+
+        var canProvideMemory = mv.Logic.MemoryProvider != null;
+        if (!canProvideMemory)
+        {
+            logger.Warning("Failed to find a memory provider, proceeding anyways");
+        }
+
+        foreach (var mimes in mv.Logic.PlayProviders.Select(provider => provider.SupportedMimes))
+        {
+            if (mimes != null)
+            {
+                mv.Logic.PlayableMimes.AddRange(mimes);
+            }
+        }
+
+        var playproviderloadtask = Task.Run(() => Task.WhenAll(
+            mv.Logic.PlayProviders
+                .Where(provider => provider != null)
+                .Select(provider => provider.OnStartup())));
+        if (canProvideMemory && mv is IAmOnceAgainAskingYouForYourMemory mainwindowMemory)
+        {
+            mv.Logic.MemoryProvider?.RegisterObjectsToRemember(mainwindowMemory.ObjectsToRememberForMe);
+        }
+        BootupLogic.SetupMemoryLogic(mv.Logic);
+        BootupLogic.SetupCommandPalette(mv.Logic, CommandPalette, (item, memoryAsker, l) =>
+        {
+            var actions = memoryAsker.ObjectsToRememberForMe.Select(ob => l.GetConfig(ob.Id)).Select(m =>
+                    new SAction
+                    {
+                        ActionName = "Open " + m,
+                        ActionToInvoke = () => { EnvironmentExtensions.OpenBrowser(m); }
+                    })
+                .ToList();
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+            {
+                LaunchActionsWindow launchActionsWindow = new(actions);
+                launchActionsWindow.Show();
+            }
+        }, EkorensisUtils.LaunchConfigurableWindow);
+        CommandPalette.AddItem(new CommandPaletteItem("Add files", "add files open", _ => mv.AddFile(null, null)));
+        CommandPalette.AddItem(new CommandPaletteItem("Add folder", "add folder open directory", _ => mv.AddFolder(null, null)));
+        CommandPalette.AddItem(new CommandPaletteItem("Pair phone via QR code", "pair phone via qr code", _ => mv.OpenPairPhone()));
+
+        return playproviderloadtask;
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var services = BootupLogic.BuildServices();
-            var configPathProvider = services.GetRequiredService<IConfigPathProvider>();
-            _configPath = configPathProvider.GetPath("SilverAudioPlayer.Config.xml");
-            mwconfreader = new CommentXmlConfigReaderNotifyWhenChanged<Config>();
-            if (!File.Exists(_configPath)) mwconfreader.Write(new Config(), _configPath);
-            mwconfig = mwconfreader.Read(_configPath) ?? new Config();
-            if (mwconfig is INotifyPropertyChanged y)
-            {
-                y.PropertyChanged += (x, _) =>
-                {
-                    if (x != mwconfig || mwconfig is not ICanBeToldThatAPartOfMeIsChanged L) return;
-                    lock (ConfigWriteLock)
-                    {
-                        if (!L.AllowedToRead) return;
-                        L.AllowedToRead = false;
-                        try
-                        {
-                            mwconfreader.Write(mwconfig, _configPath);
-                        }
-                        finally
-                        {
-                            L.AllowedToRead = true;
-                        }
-                    }
-                };
-            }
+            var services = InitializeSharedApp();
             if (mwconfig.UserLogPreferences == ConfigStyle.LogWindow)
             {
                 LogWindow lw = new();
@@ -221,56 +288,11 @@ public class App : Application
                 });
             }
             var logger = services.GetRequiredService<ILogger>();
-            var mw = new MainWindow(services)
-            {
-                Logic =
-                {
-                    Log = logger,
-                }
-            };
+            var mw = new MainWindow(services);
             mainWindow = mw;
-            Environment.SetEnvironmentVariable("BASEDIR", AppContext.BaseDirectory);
+            mainView = mw.View;
             desktop.MainWindow = mw;
-            PlatformLogicHelper.SatisfyImports(mw.Logic,services);
-            if (mw.Logic.PlayProviders == null)
-                throw new ProvidersReturnedNullException("The 'mw.Logic.Providers' returned null.");
-            mw.Logic.PlayableMimes = [];
-            
-            var canProvideMemory = mw.Logic.MemoryProvider != null;
-            if (!canProvideMemory)
-            {
-                logger.Warning("Failed to find a memory provider, proceeding anyways");
-            }
-
-            foreach (var mimes in mw.Logic.PlayProviders.Select(provider => provider.SupportedMimes))
-            {
-                if (mimes != null)
-                {
-                    mw.Logic.PlayableMimes.AddRange(mimes);
-                }
-            }
-
-            var playproviderloadtask = Task.Run(() => Task.WhenAll(
-                mw.Logic.PlayProviders
-                    .Where(provider => provider != null)
-                    .Select(provider => provider.OnStartup())));
-            if (canProvideMemory && mw is IAmOnceAgainAskingYouForYourMemory mainwindowMemory)
-            {
-                mw.Logic.MemoryProvider?.RegisterObjectsToRemember(mainwindowMemory.ObjectsToRememberForMe);
-            }
-            BootupLogic.SetupMemoryLogic(mw.Logic);
-            BootupLogic.SetupCommandPalette(mw.Logic, CommandPalette, (item, memoryAsker, l) =>
-            {
-                var actions = memoryAsker.ObjectsToRememberForMe.Select(ob => l.GetConfig(ob.Id)).Select(m =>
-                        new SAction
-                        {
-                            ActionName = "Open " + m,
-                            ActionToInvoke = () => { EnvironmentExtensions.OpenBrowser(m); }
-                        })
-                    .ToList();
-                LaunchActionsWindow launchActionsWindow = new(actions);
-                launchActionsWindow.Show();
-            }, EkorensisUtils.LaunchConfigurableWindow);
+            var playproviderloadtask = InitializeLogicAndProviders(mw.View, services, logger);
 
             if (desktop.Args is { Length: > 0 } args)
             {
@@ -295,6 +317,21 @@ public class App : Application
             {
                 mw.Startup();
             }
+        }
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
+        {
+            var services = InitializeSharedApp();
+            BootupLogic.SetupCrashFallNets(exception =>
+            {
+                Log.Fatal(exception, "Unhandled exception on single-view lifetime");
+            });
+            var logger = services.GetRequiredService<ILogger>();
+            var mv = new MainView(services);
+            mainView = mv;
+            singleView.MainView = mv;
+            _ = InitializeLogicAndProviders(mv, services, logger);
+            mv.Logic.MainWindow_Opened(mv.Env);
+            mv.Startup();
         }
         base.OnFrameworkInitializationCompleted();
     }

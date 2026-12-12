@@ -1,14 +1,15 @@
 using System.Composition;
+using Avalonia.Threading;
 using SilverAudioPlayer.Shared;
 
 namespace SilverAudioPlayer.Any.PlayStreamProvider.SLibIndex;
 
 [Export(typeof(IPlayStreamProvider))]
 [Export(typeof(IMusicStatusInterface))]
-public sealed class SLibIndexPlayStreamProvider : IPlayStreamProvider, IMusicStatusInterface
+public sealed class SLibIndexPlayStreamProvider : IPlayStreamProvider, IMusicStatusInterface, ISongActionProvider
 {
     private static readonly SLibIndexAutoPlayController SharedController = new();
-    private SLibIndexWindow? _window;
+    private static SLibIndexWindow? _sharedWindow;
 
     public string Name => "SLibIndex Provider";
     public string Description => "Provides music from an SLibIndex server with persistent Auto-Play recommendations";
@@ -22,26 +23,62 @@ public sealed class SLibIndexPlayStreamProvider : IPlayStreamProvider, IMusicSta
     public void StartIPC(IMusicStatusInterfaceListener listener)
     {
         SharedController.AttachStatusListener(listener);
+        listener.RegisterSongActionProvider(this);
     }
 
     public void StopIPC(IMusicStatusInterfaceListener listener)
     {
+        listener.UnregisterSongActionProvider(this);
         SharedController.DetachStatusListener(listener);
     }
 
     public void Use(IPlayStreamProviderListener env)
     {
         SharedController.AttachPlayListener(env);
+        env.RegisterSongActionProvider(this);
+        OpenWindow();
+    }
 
-        if (_window is { IsVisible: true })
+    public IEnumerable<SongAction> GetActionsForSong(
+        Song? song,
+        IReadOnlyList<Song> selectedSongs,
+        IPlayStreamProviderListener environment)
+    {
+        SharedController.AttachPlayListener(environment);
+
+        var album = song?.Metadata?.Album?.Trim();
+        if (string.IsNullOrWhiteSpace(album))
+            yield break;
+
+        yield return new SongAction($"Show Album: {album}", () =>
         {
-            _window.Activate();
-            return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var win = OpenWindow();
+                win.FilterToAlbum(album);
+            });
+            return Task.CompletedTask;
+        });
+
+        yield return new SongAction($"Add Album to Queue: {album}",
+            () => SharedController.QueueAlbumAsync(album));
+
+        yield return new SongAction($"Queue Rest of Album: {album}",
+            () => SharedController.QueueAlbumAsync(album, song?.Metadata));
+    }
+
+    private static SLibIndexWindow OpenWindow()
+    {
+        if (_sharedWindow is { IsVisible: true })
+        {
+            _sharedWindow.Activate();
+            return _sharedWindow;
         }
 
-        _window = new SLibIndexWindow(SharedController);
-        _window.Closed += (_, _) => _window = null;
-        _window.Show();
+        _sharedWindow = new SLibIndexWindow(SharedController);
+        _sharedWindow.Closed += (_, _) => _sharedWindow = null;
+        _sharedWindow.Show();
+        return _sharedWindow;
     }
 
     public void Dispose()

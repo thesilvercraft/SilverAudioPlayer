@@ -5,91 +5,116 @@
         xmlns:local="clr-namespace:Catenoid"
         xmlns:core="clr-namespace:SilverAudioPlayer.Shared;assembly=SilverAudioPlayer.Shared"
         mc:Ignorable="d" d:DesignWidth="1024" d:DesignHeight="600"
+        MinWidth="320" MinHeight="280"
         x:Class="Catenoid.Settings"
         Title="Settings"
 		Icon="/icon.ico">
 	<Grid  Name="MainGrid">
 	<ScrollViewer >
-		<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,*">
-			<Grid Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="200,*,80" RowDefinitions="*,*,*" Margin="5" >
-				<SelectableTextBlock Grid.Column="1" Grid.Row="0" VerticalAlignment="Bottom" Grid.RowSpan="2" Text="{Binding ProductName}" FontSize="75" Margin="5" />
-				<SelectableTextBlock Grid.Column="1"  Grid.Row="2" Text="{Binding ProductDescription}" FontSize="35" Margin="15,5,5,5" />
-				<Button Name="ProductIconButton" Grid.Column="0" Grid.Row="0" Grid.RowSpan="3" Click="ProductIconClick" Width="200"
-				        Height="200">
-					<Image Name="ProductIconImage" Source="{Binding ProductIcon}" Width="190" Height="190" VerticalAlignment="Center"
+		<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,*" Margin="6">
+			<Grid Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Margin="5" >
+				<SelectableTextBlock Name="ProductNameText" Grid.Column="1" Grid.Row="0" VerticalAlignment="Bottom" Text="{Binding ProductName}" FontSize="48" FontWeight="Bold" TextWrapping="Wrap" Margin="12,4" />
+				<SelectableTextBlock Name="ProductDescText" Grid.Column="1" Grid.Row="1" Text="{Binding ProductDescription}" FontSize="20" TextWrapping="Wrap" MaxWidth="600" HorizontalAlignment="Left" Margin="12,4" />
+				<Button Name="ProductIconButton" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Click="ProductIconClick" Width="180"
+				        Height="180" Padding="0">
+					<Image Name="ProductIconImage" Source="{Binding ProductIcon}" Width="172" Height="172" VerticalAlignment="Center"
 					       HorizontalAlignment="Center" />
 				</Button>
-				<Button Grid.Row="0" Grid.Column="2" Click="LicenseInfo">License</Button>
+				<Button Grid.Row="0" Grid.Column="2" VerticalAlignment="Top" Click="LicenseInfo">License</Button>
 			</Grid>
 			
 			<Button Grid.Row="1" Grid.Column="0" Margin="5" Click="RegisterClick">Add or remove file associations</Button>
+			<Button Grid.Row="1" Grid.Column="1" Margin="5" Click="PairPhoneClick">Pair phone via QR code</Button>
 			<Button Grid.Row="2" Grid.Column="1" Margin="5" Click="ToggleTransparency">Toggle transparency</Button>
 			<TextBox Name="TransparencyText" Grid.Row="2" Grid.Column="0" Margin="5" />
 			<Expander Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"  VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Background="Transparent" >
     			<Expander.Header>
         		<Label>Colours</Label>
    			    </Expander.Header>
-    			<Grid RowDefinitions="*,*,*" ColumnDefinitions="150,*">
-        			<TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">Window background</TextBlock>
+    			<Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="120,*">
+        			<TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap">Window background</TextBlock>
 					<AutoCompleteBox Grid.Row="0" Grid.Column="1" Name="ColorBox" ItemsSource="{Binding AutoSuggestColours}" Text="{Binding BackgroundColour}" />
-					<TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">Progress bar</TextBlock>
+					<TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap">Progress bar</TextBlock>
        				<AutoCompleteBox Grid.Row="1" Grid.Column="1" Name="ColorBoxPB" ItemsSource="{Binding AutoSuggestColours}" Text="{Binding ProgressBarColour}" />
-        			<TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center">Lyrics</TextBlock>
+        			<TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap">Lyrics</TextBlock>
        				<AutoCompleteBox Grid.Row="2" Grid.Column="1" Name="ColorBoxLRC" ItemsSource="{Binding AutoSuggestColours}" Text="{Binding LyricsColour}" />
+					<TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Foreground="#D32F2F" Text="{Binding ColorValidationError}" IsVisible="{Binding HasColorValidationError}" TextWrapping="Wrap" Margin="0,4,0,0" />
 				</Grid>
 			</Expander>
 			<Expander Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"  VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Background="Transparent" >
 				<Expander.Header>
 					<Label>Autosave</Label>
 				</Expander.Header>
-				<Grid RowDefinitions="*,*,*" ColumnDefinitions="260,*">
-					<TextBlock Grid.Row="0" Grid.Column="0" Text="Autosave on exit and load on startup" VerticalAlignment="Center"/>
-					<CheckBox Grid.Row="0" Grid.Column="1"  Name="AutoSaveCheckBox" IsChecked="{Binding Config.AutoSave}"/>
-					<TextBlock Grid.Row="1" Grid.Column="0" Text="Autosave interval (seconds)" VerticalAlignment="Center"/>
-					<NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Config.AutoSaveInterval}" Minimum="0" Maximum="99999"/>
+				<Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+					<TextBlock Grid.Row="0" Grid.Column="0" Text="Autosave on exit and load on startup" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+					<ToggleSwitch Grid.Row="0" Grid.Column="1" Name="AutoSaveSwitch" IsChecked="{Binding Config.AutoSave}" OnContent="On" OffContent="Off"/>
+					<TextBlock Grid.Row="1" Grid.Column="0" Text="Autosave interval (seconds)" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+					<NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Config.AutoSaveInterval}" Minimum="0" Maximum="99999" MinWidth="120"/>
 				</Grid>
 			</Expander>
 			<Expander Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"  VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Background="Transparent" >
 				<Expander.Header>
 					<Label>Lyrics window</Label>
 				</Expander.Header>
-				<Grid RowDefinitions="*,*,*" ColumnDefinitions="150,*">
-					 <TextBlock Grid.Row="0" Grid.Column="0" Text="Lyrics font size" VerticalAlignment="Center"/> 
-					 <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding Config.LyricsFontSize}" Minimum="1" Maximum="99999"/> 
-					 <TextBlock Grid.Row="1" Grid.Column="0" Text="Auto lyrics advance" VerticalAlignment="Center"/> 
-					 <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Config.LyricsAdvance}" Minimum="-2" Maximum="99999"/> 
-					 <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Grid.Column="0" Text="-2 for auto, -1 to disable auto advance" VerticalAlignment="Center"/> 
+				<Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
+					 <TextBlock Grid.Row="0" Grid.Column="0" Text="Lyrics font size" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/> 
+					 <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding Config.LyricsFontSize}" Minimum="1" Maximum="99999" MinWidth="120"/> 
+					 <TextBlock Grid.Row="1" Grid.Column="0" Text="Auto-advance offset" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/> 
+					 <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Config.LyricsAdvance}" Minimum="-2" Maximum="99999" MinWidth="120"/> 
+					 <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Grid.Column="0" Text="-2 = automatic, -1 = disabled" VerticalAlignment="Center" TextWrapping="Wrap"/> 
 				</Grid>
 			</Expander>
 			
-			<TextBlock Grid.Row="6" Grid.Column="0" Text="Plugins:" FontSize="25" Margin="5" />
+			<TextBlock Grid.Row="6" Grid.Column="0" Text="Plugins" FontSize="24" FontWeight="SemiBold" Margin="5" />
 			<ListBox Name="CapBox" ItemsSource="{Binding Items}" Background="Transparent" Grid.Row="7"
 			         DoubleTapped="ElementDoubleTapped" Grid.ColumnSpan="2" Grid.Column="0">
 				<ListBox.ItemTemplate>
 					<DataTemplate DataType="{x:Type local:InfoPRecord}">
-						<Grid RowDefinitions="*,*,*" ColumnDefinitions="95,*">
-							<StackPanel Grid.Column="1">
-								<SelectableTextBlock Text="{Binding Name}" FontSize="25" Margin="5" />
-								<SelectableTextBlock Text="{Binding Description}" FontSize="12" Margin="5" />
-								<SelectableTextBlock Text="{Binding Version}" FontSize="10" Margin="5" />
+						<Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+							<Image Source="{Binding Icon}" Grid.Row="0" Grid.Column="0" Width="80" Height="80" Margin="0,0,8,0" VerticalAlignment="Center" />
+							<StackPanel Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+								<SelectableTextBlock Text="{Binding Name}" FontSize="22" FontWeight="SemiBold" Margin="2" TextWrapping="Wrap" />
+								<SelectableTextBlock Text="{Binding Description}" FontSize="13" Margin="2" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+								<SelectableTextBlock Text="{Binding Version}" FontSize="11" Margin="2" />
 							</StackPanel>
-							<Image Source="{Binding Icon}" Grid.Row="0" Grid.Column="0" />
-							<StackPanel Orientation="Horizontal" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right">
-								<Button IsVisible="{Binding Configurable}" Click="ConfigureClick">🔧Configure</Button>
-								<Button IsVisible="{Binding IsAskingMemoryProvider}" Click="OpenConfigFileClick">🔧Open Config file</Button>
+							<!-- Desktop: actions on the right -->
+							<StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="6"
+										IsVisible="{Binding $parent[ListBox].DataContext.IsWideLayout}">
+								<Button IsVisible="{Binding Configurable}" Click="ConfigureClick">Configure</Button>
+								<Button IsVisible="{Binding IsAskingMemoryProvider}" Click="OpenConfigFileClick">Open config file</Button>
 								<Button IsVisible="{Binding IsPlayStreamProvider}" Click="PlayProviderClick">Use</Button>
 								<Button IsVisible="{Binding IsSyncPlugin}" Click="PlayProviderClick">Sync</Button>
-								<ContentControl Content="{Binding Item}">
+								<ContentControl Content="{Binding Item}" VerticalAlignment="Center">
 									<ContentControl.DataTemplates>
 										<DataTemplate DataType="{x:Type core:IMusicStatusInterface}">
-											<CheckBox IsCheckedChanged="EnableMSI" 
-											          IsChecked="{Binding IsStarted, Mode=OneWay}"/>
+											<ToggleSwitch IsCheckedChanged="EnableMSI" 
+											              IsChecked="{Binding IsStarted, Mode=OneWay}"
+											              OnContent="On" OffContent="Off" />
 										</DataTemplate>
 										<DataTemplate DataType="{x:Type x:Object}">
 										</DataTemplate>
 									</ContentControl.DataTemplates>
 								</ContentControl>
 							</StackPanel>
+							<!-- Narrow/21:9 Portrait: actions wrapped below -->
+							<WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,4,0,0"
+									   IsVisible="{Binding !$parent[ListBox].DataContext.IsWideLayout}">
+								<Button Margin="0,2,4,2" IsVisible="{Binding Configurable}" Click="ConfigureClick">Configure</Button>
+								<Button Margin="0,2,4,2" IsVisible="{Binding IsAskingMemoryProvider}" Click="OpenConfigFileClick">Open config file</Button>
+								<Button Margin="0,2,4,2" IsVisible="{Binding IsPlayStreamProvider}" Click="PlayProviderClick">Use</Button>
+								<Button Margin="0,2,4,2" IsVisible="{Binding IsSyncPlugin}" Click="PlayProviderClick">Sync</Button>
+								<ContentControl Content="{Binding Item}" VerticalAlignment="Center" Margin="4,2">
+									<ContentControl.DataTemplates>
+										<DataTemplate DataType="{x:Type core:IMusicStatusInterface}">
+											<ToggleSwitch IsCheckedChanged="EnableMSI" 
+											              IsChecked="{Binding IsStarted, Mode=OneWay}"
+											              OnContent="On" OffContent="Off" />
+										</DataTemplate>
+										<DataTemplate DataType="{x:Type x:Object}">
+										</DataTemplate>
+									</ContentControl.DataTemplates>
+								</ContentControl>
+							</WrapPanel>
 						</Grid>
 					</DataTemplate>
 				</ListBox.ItemTemplate>

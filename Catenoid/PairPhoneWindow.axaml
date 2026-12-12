@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="420" d:DesignHeight="520"
+        MinWidth="300" MinHeight="420"
+        Width="420" Height="520"
+        x:Class="Catenoid.PairPhoneWindow"
+        Title="Pair phone"
+        Icon="/icon.ico">
+	<ScrollViewer VerticalScrollBarVisibility="Auto">
+		<StackPanel Margin="16" Spacing="12">
+			<TextBlock Text="Pair phone" FontSize="22" FontWeight="Bold" HorizontalAlignment="Left" />
+			<TextBlock Text="Scan this QR code with your phone to control playback on the same network."
+			           TextWrapping="Wrap" MaxWidth="380" HorizontalAlignment="Left" />
+
+			<Border Background="White" Padding="12" CornerRadius="8" HorizontalAlignment="Center">
+				<Image Name="QrImage" Width="220" Height="220" RenderOptions.BitmapInterpolationMode="None" />
+			</Border>
+
+			<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+				<TextBlock Grid.Column="0" Text="Network" VerticalAlignment="Center" />
+				<ComboBox Name="AddressCombo" Grid.Column="1" HorizontalAlignment="Stretch"
+				          SelectionChanged="AddressCombo_SelectionChanged" />
+			</Grid>
+
+			<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+				<TextBox Name="UrlBox" Grid.Column="0" IsReadOnly="True" />
+				<Button Grid.Column="1" Click="CopyUrl_Click">Copy</Button>
+			</Grid>
+
+			<Grid Name="ServerStatusRow" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+				<TextBlock Name="ServerStatusText" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap" />
+				<Button Name="StartServerButton" Grid.Column="1" IsVisible="False" Click="StartServer_Click">Start server</Button>
+			</Grid>
+		</StackPanel>
+	</ScrollViewer>
+</Window>

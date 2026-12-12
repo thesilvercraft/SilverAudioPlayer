@@ -21,7 +21,29 @@ public partial class PictureViewer : Window
         InitializeComponent();
         this.DoAfterInitTasksF();
         x = new DContext { Picture = null }; DataContext = x;
-     
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Left)
+            {
+                Left(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Avalonia.Input.Key.Right)
+            {
+                Right(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control) && e.Key == Avalonia.Input.Key.C)
+            {
+                Copy(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Avalonia.Input.Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+        };
     }
 
     public PictureViewer(IReadOnlyList<IPicture>? pictures) : this()

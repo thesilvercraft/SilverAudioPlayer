@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:catenoid="clr-namespace:Catenoid"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        MinWidth="320" MinHeight="240"
         x:Class="Catenoid.MetadataView"
         Title="Metadata" Icon="/icon.ico">
     <Design.DataContext>
@@ -15,16 +16,15 @@
             <Setter Property="Padding" Value="4,6,4,6" />
         </Style>
     </Window.Styles>
-    <Grid Margin="5 30 5 5" ColumnDefinitions="*,256">
-        <TreeView Grid.Column="0" Name="mainTreeView" ItemsSource="{Binding ValuePairs}"
+    <Grid Name="MetadataGrid" Margin="6" RowDefinitions="Auto,*" ColumnDefinitions="*,Auto">
+        <TreeView Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Name="mainTreeView" ItemsSource="{Binding ValuePairs}"
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <TreeView.ItemTemplate>
                 <TreeDataTemplate ItemsSource="{Binding SubFields}">
                     <Grid ColumnDefinitions="Auto,*">
                         <TextBlock Grid.Column="0" Text="{Binding FieldName}"
-                                   VerticalAlignment="Center"
-                                   ToolTip.Tip="{Binding FieldName}" />
+                                   VerticalAlignment="Center" />
                         <TextBox Grid.Column="1" Text="{Binding FieldValue}"
                                  IsReadOnly="True" Margin="5,0,0,0"
                                  TextWrapping="Wrap" MaxHeight="150"
@@ -33,8 +33,8 @@
                 </TreeDataTemplate>
             </TreeView.ItemTemplate>
         </TreeView>
-        <Image Grid.Column="1" Name="IMG" HorizontalAlignment="Right" VerticalAlignment="Top"
+        <Image Grid.Row="0" Grid.Column="1" Name="IMG" HorizontalAlignment="Right" VerticalAlignment="Top"
                Source="{Binding Bitmaps[0]}"
-               Width="256" Height="256" Tapped="IMG_DoubleTapped" />
+               Width="200" Height="200" Margin="8,0,0,0" Tapped="IMG_DoubleTapped" />
     </Grid>
 </Window>
